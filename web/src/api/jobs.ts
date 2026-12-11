@@ -1,34 +1,4 @@
-const BASE = '/api';
-
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${url}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `HTTP ${res.status}`);
-  }
-  return res.json();
-}
-
-// ─── Auth ───────────────────────────────────────────────────────────────────
-
-export interface AuthStatus {
-  authenticated: boolean;
-  username: string | null;
-  localAllow: boolean;
-}
-
-export const getAuthStatus = () => request<AuthStatus>('/auth/status');
-export const login = (username: string, password: string) =>
-  request<{ ok: boolean; username: string }>('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ username, password }),
-  });
-export const logout = () =>
-  request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+import { request } from './client'
 
 // ─── Stats ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +14,17 @@ export interface Stats {
 }
 
 export const getStats = () => request<Stats>('/stats');
+
+export interface ProfileStats {
+  profileName: string;
+  completed: number;
+  failed: number;
+  skipped: number;
+  pending: number;
+  savedBytes: number;
+}
+
+export const getProfileStats = () => request<ProfileStats[]>('/stats/profiles');
 
 // ─── Workers ────────────────────────────────────────────────────────────────
 
@@ -116,30 +97,6 @@ export const pauseQueue = () =>
 export const resumeQueue = () =>
   request<{ ok: boolean; paused: boolean }>('/queue/resume', { method: 'POST' });
 
-// ─── Profiles ───────────────────────────────────────────────────────────────
-
-export interface Profile {
-  name: string;
-  sourceFolders: string[];
-  recursive: boolean;
-  replaceFile: boolean;
-  outputFolder?: string;
-  outputFormat: string;
-  cacheFolder: string;
-  maxWidth: number;
-  maxHeight: number;
-  downscaleToMax: boolean;
-  renameFiles: boolean;
-  removeHDR: boolean;
-  nvencPreset: string;
-  cqValue: number;
-  log: boolean;
-  priority: number;
-  minSizeReduction: number;
-}
-
-export const getProfiles = () => request<Profile[]>('/profiles');
-
 // ─── Logs ───────────────────────────────────────────────────────────────────
 
 export interface LogEntry {
@@ -149,5 +106,13 @@ export interface LogEntry {
   message: string;
 }
 
-export const getLogs = (afterId = 0, limit = 200) =>
-  request<LogEntry[]>(`/logs?after=${afterId}&limit=${limit}`);
+export const getLogs = (afterId = 0, limit = 200, search?: string) =>
+  request<LogEntry[]>(`/logs?after=${afterId}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ''}`);
+
+// ─── Scan Trigger ──────────────────────────────────────────────────────────
+
+export const triggerScan = (profileName?: string) =>
+  request<{ ok: boolean; scanned: number; queued: number }>('/scan', {
+    method: 'POST',
+    body: JSON.stringify({ profileName }),
+  });

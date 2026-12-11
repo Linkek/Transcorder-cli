@@ -1,7 +1,50 @@
 import { createTheme, type SxProps, type Theme } from '@mui/material/styles'
 
-// ─── Centralized design tokens (edit these to restyle the whole app) ─────────
-const tokens = {
+// ─── Token type (shared shape for both dark and light modes) ────────────────
+export interface AppTokens {
+  // Core colors
+  primary: string
+  primaryLight: string
+  primaryDark: string
+  secondary: string
+  secondaryLight: string
+  secondaryDark: string
+
+  // Status colors
+  success: string
+  error: string
+  warning: string
+  info: string
+
+  // Backgrounds
+  bgDefault: string
+  bgPaper: string
+  bgSurface: string
+  bgGradient: string
+
+  // Borders & dividers
+  borderColor: string
+  borderColorLight: string
+
+  // Neutral / text
+  textMuted: string
+  textPrimary: string
+
+  // Radii
+  borderRadius: number
+  borderRadiusSmall: number
+
+  // Grid
+  gridSpacing: number
+
+  // Shadows
+  glowPrimary: string
+  glowSecondary: string
+  cardShadow: string
+}
+
+// ─── Shared tokens (identical across both modes) ────────────────────────────
+const sharedTokens = {
   // Core colors
   primary: '#7c4dff',
   primaryLight: '#b47cff',
@@ -16,20 +59,6 @@ const tokens = {
   warning: '#ffa726',
   info: '#42a5f5',
 
-  // Backgrounds
-  bgDefault: '#0a0e1a',
-  bgPaper: '#111827',
-  bgSurface: '#151c2e',
-  bgGradient: 'linear-gradient(135deg, #0a0e1a 0%, #1a1040 100%)',
-
-  // Borders & dividers
-  borderColor: 'rgba(255, 255, 255, 0.06)',
-  borderColorLight: 'rgba(255, 255, 255, 0.12)',
-
-  // Neutral / text
-  textMuted: '#94a3b8',
-  textPrimary: '#f1f5f9',
-
   // Radii
   borderRadius: 16,
   borderRadiusSmall: 10,
@@ -37,13 +66,206 @@ const tokens = {
   // Grid
   gridSpacing: 2.5,
 
-  // Shadows
+  // Shadows (glow effects)
   glowPrimary: '0 0 20px rgba(124, 77, 255, 0.15)',
   glowSecondary: '0 0 20px rgba(0, 229, 255, 0.1)',
+} as const
+
+// ─── Dark mode tokens ───────────────────────────────────────────────────────
+const darkTokens: AppTokens = {
+  ...sharedTokens,
+  bgDefault: '#0a0e1a',
+  bgPaper: '#111827',
+  bgSurface: '#151c2e',
+  bgGradient: 'linear-gradient(135deg, #0a0e1a 0%, #1a1040 100%)',
+  borderColor: 'rgba(255, 255, 255, 0.06)',
+  borderColorLight: 'rgba(255, 255, 255, 0.12)',
+  textMuted: '#94a3b8',
+  textPrimary: '#f1f5f9',
   cardShadow: '0 4px 24px rgba(0, 0, 0, 0.25)',
 }
 
-// Reusable sx for consistent page section containers
+// ─── Light mode tokens ──────────────────────────────────────────────────────
+const lightTokens: AppTokens = {
+  ...sharedTokens,
+  bgDefault: '#f5f5f9',
+  bgPaper: '#ffffff',
+  bgSurface: '#f8f9fc',
+  bgGradient: 'linear-gradient(135deg, #f5f5f9 0%, #e8e0f0 100%)',
+  borderColor: 'rgba(0, 0, 0, 0.08)',
+  borderColorLight: 'rgba(0, 0, 0, 0.15)',
+  textMuted: '#64748b',
+  textPrimary: '#1e293b',
+  cardShadow: '0 2px 12px rgba(0, 0, 0, 0.08)',
+}
+
+// ─── Get tokens for a given mode ────────────────────────────────────────────
+export function getTokens(mode: 'dark' | 'light'): AppTokens {
+  return mode === 'dark' ? darkTokens : lightTokens
+}
+
+// ─── Create MUI theme for a given mode ──────────────────────────────────────
+export function createAppTheme(mode: 'dark' | 'light'): { theme: Theme; tokens: AppTokens } {
+  const t = getTokens(mode)
+
+  const muiTheme = createTheme({
+    palette: {
+      mode,
+      primary: {
+        main: t.primary,
+        light: t.primaryLight,
+        dark: t.primaryDark,
+      },
+      secondary: {
+        main: t.secondary,
+        light: t.secondaryLight,
+        dark: t.secondaryDark,
+      },
+      background: {
+        default: t.bgDefault,
+        paper: t.bgPaper,
+      },
+      success: { main: t.success },
+      error: { main: t.error },
+      warning: { main: t.warning },
+      info: { main: t.info },
+      divider: t.borderColor,
+      text: {
+        primary: t.textPrimary,
+        secondary: t.textMuted,
+      },
+    },
+    typography: {
+      fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+      h4: {
+        fontWeight: 700,
+      },
+      h5: {
+        fontWeight: 700,
+      },
+      h6: {
+        fontWeight: 600,
+      },
+    },
+    shape: {
+      borderRadius: t.borderRadiusSmall,
+    },
+    components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          body: {
+            scrollbarWidth: 'thin',
+            scrollbarColor: `${t.borderColorLight} transparent`,
+          },
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: {
+            width: '100%',
+            '&:last-child': { paddingBottom: 16 },
+          },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+            borderRadius: t.borderRadius,
+            border: `1px solid ${t.borderColor}`,
+            boxShadow: t.cardShadow,
+            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+            '&:hover': {
+              borderColor: t.borderColorLight,
+            },
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiAccordion: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+            background: t.bgSurface,
+            border: `1px solid ${t.borderColor}`,
+            borderRadius: `${t.borderRadiusSmall}px !important`,
+            overflow: 'hidden',
+            '&:before': { display: 'none' },
+            transition: 'border-color 0.2s ease',
+            '&:hover': {
+              borderColor: t.borderColorLight,
+            },
+          },
+        },
+      },
+      MuiAccordionSummary: {
+        styleOverrides: {
+          root: {
+            minHeight: 52,
+            '&.Mui-expanded': { minHeight: 52 },
+          },
+          content: {
+            '&.Mui-expanded': { margin: '12px 0' },
+          },
+        },
+      },
+      MuiDivider: {
+        styleOverrides: {
+          root: {
+            borderColor: t.borderColor,
+          },
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            fontWeight: 500,
+            borderRadius: 8,
+          },
+        },
+      },
+      MuiButton: {
+        styleOverrides: {
+          root: {
+            textTransform: 'none',
+            fontWeight: 600,
+            borderRadius: t.borderRadiusSmall,
+          },
+        },
+      },
+      MuiTableContainer: {
+        styleOverrides: {
+          root: {
+            borderRadius: t.borderRadiusSmall,
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            textTransform: 'none',
+            fontWeight: 500,
+            fontSize: '0.9rem',
+            minHeight: 48,
+          },
+        },
+      },
+    },
+  })
+
+  return { theme: muiTheme, tokens: t }
+}
+
+// ─── Backward-compatible static exports (dark theme defaults) ───────────────
+// These ensure existing `import { tokens } from '../theme'` keep working.
+const tokens = darkTokens
+
 const sectionBox: SxProps<Theme> = {
   bgcolor: tokens.bgPaper,
   border: `1px solid ${tokens.borderColor}`,
@@ -64,153 +286,5 @@ const pageHeaderSx: SxProps<Theme> = {
 
 export { tokens, sectionBox, pageHeaderSx }
 
-export const theme = createTheme({
-  palette: {
-    mode: 'dark',
-    primary: {
-      main: tokens.primary,
-      light: tokens.primaryLight,
-      dark: tokens.primaryDark,
-    },
-    secondary: {
-      main: tokens.secondary,
-      light: tokens.secondaryLight,
-      dark: tokens.secondaryDark,
-    },
-    background: {
-      default: tokens.bgDefault,
-      paper: tokens.bgPaper,
-    },
-    success: { main: tokens.success },
-    error: { main: tokens.error },
-    warning: { main: tokens.warning },
-    info: { main: tokens.info },
-    divider: tokens.borderColor,
-    text: {
-      primary: tokens.textPrimary,
-      secondary: tokens.textMuted,
-    },
-  },
-  typography: {
-    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
-    h4: {
-      fontWeight: 700,
-    },
-    h5: {
-      fontWeight: 700,
-    },
-    h6: {
-      fontWeight: 600,
-    },
-  },
-  shape: {
-    borderRadius: tokens.borderRadiusSmall,
-  },
-  components: {
-    MuiCssBaseline: {
-      styleOverrides: {
-        body: {
-          scrollbarWidth: 'thin',
-          scrollbarColor: `${tokens.borderColorLight} transparent`,
-        },
-      },
-    },
-    MuiCardContent: {
-      styleOverrides: {
-        root: {
-          width: '100%',
-          '&:last-child': { paddingBottom: 16 },
-        },
-      },
-    },
-    MuiCard: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-          borderRadius: tokens.borderRadius,
-          border: `1px solid ${tokens.borderColor}`,
-          boxShadow: tokens.cardShadow,
-          transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-          '&:hover': {
-            borderColor: tokens.borderColorLight,
-          },
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-    MuiAccordion: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-          background: tokens.bgSurface,
-          border: `1px solid ${tokens.borderColor}`,
-          borderRadius: `${tokens.borderRadiusSmall}px !important`,
-          overflow: 'hidden',
-          '&:before': { display: 'none' },
-          transition: 'border-color 0.2s ease',
-          '&:hover': {
-            borderColor: tokens.borderColorLight,
-          },
-        },
-      },
-    },
-    MuiAccordionSummary: {
-      styleOverrides: {
-        root: {
-          minHeight: 52,
-          '&.Mui-expanded': { minHeight: 52 },
-        },
-        content: {
-          '&.Mui-expanded': { margin: '12px 0' },
-        },
-      },
-    },
-    MuiDivider: {
-      styleOverrides: {
-        root: {
-          borderColor: tokens.borderColor,
-        },
-      },
-    },
-    MuiChip: {
-      styleOverrides: {
-        root: {
-          fontWeight: 500,
-          borderRadius: 8,
-        },
-      },
-    },
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: 'none',
-          fontWeight: 600,
-          borderRadius: tokens.borderRadiusSmall,
-        },
-      },
-    },
-    MuiTableContainer: {
-      styleOverrides: {
-        root: {
-          borderRadius: tokens.borderRadiusSmall,
-        },
-      },
-    },
-    MuiTab: {
-      styleOverrides: {
-        root: {
-          textTransform: 'none',
-          fontWeight: 500,
-          fontSize: '0.9rem',
-          minHeight: 48,
-        },
-      },
-    },
-  },
-})
+// Static dark theme for backward compatibility (used in main.tsx fallback)
+export const theme = createAppTheme('dark').theme

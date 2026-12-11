@@ -4,6 +4,8 @@ import { Box, CircularProgress } from '@mui/material';
 import { getAuthStatus } from './api';
 import Login from './components/Login';
 import Layout from './components/Layout';
+import NotificationProvider from './components/NotificationProvider';
+import ErrorBoundary from './components/ErrorBoundary';
 
 export default function App() {
   const { data: auth, isLoading, refetch } = useQuery({
@@ -22,8 +24,20 @@ export default function App() {
   }
 
   if (!auth?.authenticated) {
-    return <Login onLogin={() => refetch()} />;
+    return (
+      <ErrorBoundary>
+        <NotificationProvider>
+          <Login onLogin={() => refetch()} />
+        </NotificationProvider>
+      </ErrorBoundary>
+    );
   }
 
-  return <Layout username={auth.username || 'user'} onLogout={() => refetch()} />;
+  return (
+    <ErrorBoundary>
+      <NotificationProvider>
+        <Layout username={auth.username || 'user'} onLogout={() => refetch()} />
+      </NotificationProvider>
+    </ErrorBoundary>
+  );
 }

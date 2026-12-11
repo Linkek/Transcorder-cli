@@ -79,6 +79,8 @@ export interface VideoStream {
   height: number;
   /** Frame rate as a decimal (e.g., 23.976, 29.97, 60) */
   frame_rate?: number;
+  /** Raw frame rate fraction from ffprobe (e.g., "24000/1001", "25/1") — preserves exact timing */
+  frame_rate_fraction?: string;
   duration?: number;
   bit_rate?: number;
   color_transfer?: string;
@@ -219,6 +221,54 @@ export interface TranscodeStrategy {
   subtitleMapping: 'all' | 'none' | number[];
   /** Whether this strategy uses GPU encoding (false = libx265 CPU) */
   gpuEncode: boolean;
+}
+
+// ─── Config API Types ───────────────────────────────────────────────────────
+
+export interface ConfigPayload {
+  global: GlobalConfig;
+  profiles: Profile[];
+}
+
+export interface ConfigValidationResult {
+  valid: boolean;
+  globalErrors: string[];
+  profileErrors: Record<string, string[]>;
+}
+
+export interface TestTranscodeRequest {
+  filePath: string;
+  profileName: string;
+  /** Seconds offset to start the clip from (defaults to duration / 2) */
+  startTime?: number;
+  /** Duration in seconds (defaults to 12) */
+  duration?: number;
+  /** Override profile settings with live form values (used by the settings editor) */
+  profileOverrides?: Partial<Profile>;
+}
+
+export interface TestTranscodeResult {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  progress?: TranscodeProgress;
+  outputUrl?: string;
+  sourceUrl?: string;
+  outputSize?: number;
+  error?: string;
+}
+
+export interface BenchmarkResult {
+  preset: string;
+  resolution: string;
+  fps: number;
+  gpuEncode: boolean;
+  timestamp: string;
+}
+
+export interface TimeEstimate {
+  estimatedSeconds: number;
+  confidence: 'high' | 'medium' | 'low';
+  basedOn: string;
 }
 
 /** Result of running the preflight analysis */

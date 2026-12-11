@@ -92,10 +92,10 @@ export function transcode(
 /**
  * Build an ffmpeg command from a TranscodeStrategy object.
  */
-function buildCommandFromStrategy(
+export function buildCommandFromStrategy(
   filePath: string,
   outputPath: string,
-  metadata: { video: { frame_rate?: number } },
+  metadata: { video: { frame_rate?: number; frame_rate_fraction?: string } },
   strategy: TranscodeStrategy,
 ): ReturnType<typeof ffmpeg> {
   const c = ffmpeg(filePath);
@@ -133,10 +133,15 @@ function buildCommandFromStrategy(
   c.outputOptions(mapOpts);
 
   // ── Preserve original frame rate ────────────────────────────────────────
+  // Use -fps_mode passthrough to copy frame timestamps as-is, avoiding
+  // precision loss from converting rational frame rates (e.g. 24000/1001)
+  // to floats. The old approach of `-r ${floatFps}` caused A/V sync drift
+  // because it forced CFR resampling from an imprecise float value.
+  c.outputOptions(['-fps_mode passthrough']);
+
   if (metadata.video.frame_rate && metadata.video.frame_rate > 0) {
-    const fps = metadata.video.frame_rate;
-    logger.debug(`Preserving frame rate: ${fps.toFixed(3)} fps`);
-    c.outputOptions([`-r ${fps}`]);
+    const frac = metadata.video.frame_rate_fraction ?? metadata.video.frame_rate.toFixed(3);
+    logger.debug(`Source frame rate: ${frac} (${metadata.video.frame_rate.toFixed(3)} fps) — using passthrough mode`);
   }
 
   // ── Metadata ────────────────────────────────────────────────────────────
@@ -327,9 +332,8 @@ function executeLegacy(
     }
 
     c.outputOptions(['-map 0:v:0', '-map 0:a?', '-map 0:s?', '-c:a copy', '-c:s copy']);
-    if (metadata.video.frame_rate && metadata.video.frame_rate > 0) {
-      c.outputOptions([`-r ${metadata.video.frame_rate}`]);
-    }
+    // Use passthrough mode to preserve original frame timestamps exactly
+    c.outputOptions(['-fps_mode passthrough']);
     c.outputOptions(['-map_metadata 0', '-movflags +faststart']);
     c.output(outputPath);
     return c;

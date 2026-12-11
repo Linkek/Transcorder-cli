@@ -12,16 +12,19 @@ import {
   useTheme,
 } from '@mui/material'
 import LogoutIcon from '@mui/icons-material/Logout'
+import DarkModeIcon from '@mui/icons-material/DarkMode'
+import LightModeIcon from '@mui/icons-material/LightMode'
 import DashboardIcon from '@mui/icons-material/Dashboard'
 import ListAltIcon from '@mui/icons-material/ListAlt'
 import TuneIcon from '@mui/icons-material/Tune'
 import TerminalIcon from '@mui/icons-material/Terminal'
 import Dashboard from './Dashboard'
 import JobsTable from './JobsTable'
-import ProfilesView from './ProfilesView'
+import SettingsView from './settings/SettingsView'
 import LogsView from './LogsView'
 import { logout } from '../api'
 import { tokens } from '../theme'
+import { useThemeMode } from './ThemeProvider'
 
 interface LayoutProps {
   username: string
@@ -32,6 +35,7 @@ export default function Layout({ username, onLogout }: LayoutProps) {
   const [tab, setTab] = useState(0)
   const muiTheme = useTheme()
   const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'))
+  const { mode, toggleTheme } = useThemeMode()
 
   const handleLogout = async () => {
     await logout()
@@ -93,7 +97,7 @@ export default function Layout({ username, onLogout }: LayoutProps) {
             <Tab
               icon={<TuneIcon fontSize="small" />}
               iconPosition="start"
-              label={isMobile ? undefined : 'Profiles'}
+              label={isMobile ? undefined : 'Settings'}
               sx={{ minWidth: isMobile ? 48 : undefined }}
             />
             <Tab
@@ -104,6 +108,14 @@ export default function Layout({ username, onLogout }: LayoutProps) {
             />
           </Tabs>
 
+          <IconButton
+            onClick={toggleTheme}
+            size="small"
+            color="inherit"
+            title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+          </IconButton>
           {!isMobile && (
             <Chip
               label={username}
@@ -138,7 +150,7 @@ export default function Layout({ username, onLogout }: LayoutProps) {
           <JobsTable />
         </Box>
         <Box sx={{ display: tab === 2 ? 'block' : 'none' }}>
-          <ProfilesView />
+          <SettingsView />
         </Box>
         <Box sx={{ display: tab === 3 ? 'block' : 'none' }}>
           <LogsView />

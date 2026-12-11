@@ -5,7 +5,7 @@ import type { Profile, GlobalConfig } from '../types/index.js';
 import { DEFAULT_GLOBAL_CONFIG } from '../types/index.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..', '..');
-const CONFIG_PATH = path.join(PROJECT_ROOT, 'config', 'profiles.json');
+export const CONFIG_PATH = path.join(PROJECT_ROOT, 'config', 'profiles.json');
 
 /** Cached global config after first load */
 let cachedGlobalConfig: GlobalConfig | null = null;
@@ -65,6 +65,13 @@ function parseConfigFile(): { global: GlobalConfig; profiles: Profile[] } {
   }
 
   return { global: globalConfig, profiles };
+}
+
+/**
+ * Clear the cached global config so the next load re-reads from disk.
+ */
+export function clearCachedConfig(): void {
+  cachedGlobalConfig = null;
 }
 
 /**

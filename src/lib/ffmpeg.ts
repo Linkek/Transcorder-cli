@@ -28,13 +28,18 @@ export function probeFile(filePath: string): Promise<VideoMetadata> {
       }
 
       // Parse frame rate from r_frame_rate (e.g., "24000/1001" → 23.976)
+      // Also store the raw fraction string to avoid float precision loss in ffmpeg -r
       let frameRate: number | undefined;
+      let frameRateFraction: string | undefined;
       const rFrameRate = (rawVideo as Record<string, unknown>).r_frame_rate as string | undefined;
       const avgFrameRate = (rawVideo as Record<string, unknown>).avg_frame_rate as string | undefined;
       const fpsStr = rFrameRate || avgFrameRate;
       if (fpsStr && fpsStr.includes('/')) {
         const [num, den] = fpsStr.split('/').map(Number);
-        if (den > 0) frameRate = num / den;
+        if (den > 0) {
+          frameRate = num / den;
+          frameRateFraction = `${num}/${den}`;
+        }
       } else if (fpsStr) {
         frameRate = parseFloat(fpsStr);
       }
@@ -54,6 +59,7 @@ export function probeFile(filePath: string): Promise<VideoMetadata> {
         width: vidWidth,
         height: vidHeight,
         frame_rate: frameRate,
+        frame_rate_fraction: frameRateFraction,
         duration: rawVideo.duration ? parseFloat(String(rawVideo.duration)) : undefined,
         bit_rate: rawVideo.bit_rate ? parseInt(String(rawVideo.bit_rate), 10) : undefined,
         color_transfer: (rawVideo as Record<string, unknown>).color_transfer as string | undefined,

@@ -3,24 +3,16 @@ import session from 'express-session';
 import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
-import { logger, getLogEntries, subscribeToLogs } from './logger.js';
+import { logger } from './logger.js';
 import { loadProfiles } from './profiles.js';
 import { getWorkerStates } from './dashboard.js';
-import {
-  getAllJobs,
-  getStats,
-  deleteJob,
-  getJobsByStatus,
-  clearJobs,
-} from './db.js';
-import {
-  getQueueStatus,
-  pauseQueue,
-  resumeQueue,
-  isQueuePaused,
-  queueFile,
-} from './queue.js';
 import type { GlobalConfig, Profile } from '../types/index.js';
+import { authRoutes } from './routes/auth.js';
+import { jobRoutes } from './routes/jobs.js';
+import { configRoutes } from './routes/config.js';
+import { transcodeRoutes } from './routes/transcode.js';
+import { logRoutes } from './routes/logs.js';
+import { systemRoutes } from './routes/system.js';
 
 // Augment express-session to include our custom fields
 declare module 'express-session' {
@@ -39,6 +31,10 @@ function getProfiles(): Profile[] {
     cachedProfiles = loadProfiles();
   }
   return cachedProfiles;
+}
+
+function invalidateProfileCache(): void {
+  cachedProfiles = null;
 }
 
 /**
@@ -79,7 +75,7 @@ function authMiddleware(config: GlobalConfig) {
 /**
  * Create and configure the Express app.
  */
-function createApp(config: GlobalConfig): express.Express {
+export function createApp(config: GlobalConfig): express.Express {
   const app = express();
 
   // Trust proxy for correct IP detection behind reverse proxies
@@ -108,184 +104,17 @@ function createApp(config: GlobalConfig): express.Express {
   // Auth middleware for /api routes
   app.use('/api', authMiddleware(config));
 
-  // ─── Auth Routes ────────────────────────────────────────────────────────
+  // Mount route modules
+  app.use('/api', authRoutes(config));
+  app.use('/api', jobRoutes(getProfiles));
+  app.use('/api', configRoutes(getProfiles, invalidateProfileCache));
+  app.use('/api', transcodeRoutes(getProfiles));
+  app.use('/api', logRoutes());
+  app.use('/api', systemRoutes(getProfiles));
 
-  app.post('/api/auth/login', (req, res) => {
-    const { username, password } = req.body;
-    if (username === config.webuiUsername && password === config.webuiPassword) {
-      req.session.authenticated = true;
-      req.session.username = username;
-      res.json({ ok: true, username });
-    } else {
-      res.status(401).json({ error: 'Invalid credentials' });
-    }
-  });
-
-  app.post('/api/auth/logout', (req, res) => {
-    req.session.destroy(() => {
-      res.json({ ok: true });
-    });
-  });
-
-  app.get('/api/auth/status', (req, res) => {
-    const localAllowed = config.localAllow && isLocalRequest(req);
-    res.json({
-      authenticated: req.session.authenticated || localAllowed,
-      username: req.session.username || (localAllowed ? 'local' : null),
-      localAllow: localAllowed,
-    });
-  });
-
-  // ─── Stats ──────────────────────────────────────────────────────────────
-
-  app.get('/api/stats', (_req, res) => {
-    const stats = getStats();
-    const queue = getQueueStatus();
-    res.json({ ...stats, ...queue });
-  });
-
-  // ─── Workers ────────────────────────────────────────────────────────────
-
+  // Workers route (depends on dashboard import kept here)
   app.get('/api/workers', (_req, res) => {
     res.json(getWorkerStates());
-  });
-
-  // ─── Jobs ───────────────────────────────────────────────────────────────
-
-  app.get('/api/jobs', (req, res) => {
-    const statusParam = req.query.status as string | undefined;
-
-    if (statusParam) {
-      const statuses = statusParam.split(',').map((s) => s.trim()) as import('../types/index.js').JobStatus[];
-      const jobs = getJobsByStatus(statuses);
-      res.json(jobs);
-    } else {
-      const jobs = getAllJobs();
-      res.json(jobs);
-    }
-  });
-
-  app.delete('/api/jobs/:id', (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) {
-      res.status(400).json({ error: 'Invalid job ID' });
-      return;
-    }
-    try {
-      deleteJob(id);
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/jobs/:id/retry', (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) {
-      res.status(400).json({ error: 'Invalid job ID' });
-      return;
-    }
-    try {
-      // Find the failed job
-      const failedJobs = getJobsByStatus(['failed']);
-      const job = failedJobs.find(j => j.id === id);
-      if (!job) {
-        res.status(404).json({ error: 'Failed job not found' });
-        return;
-      }
-
-      // Find the profile
-      const profiles = getProfiles();
-      const profile = profiles.find(p => p.name === job.profileName);
-      if (!profile) {
-        res.status(404).json({ error: `Profile "${job.profileName}" not found` });
-        return;
-      }
-
-      // Re-queue the file (old failed job is preserved as history)
-      queueFile(job.sourcePath, profile);
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
-
-  app.post('/api/jobs/clear', (req, res) => {
-    const { status } = req.body;
-    try {
-      if (status) {
-        clearJobs(status);
-      } else {
-        clearJobs();
-      }
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
-
-  // ─── Queue Control ──────────────────────────────────────────────────────
-
-  app.get('/api/queue/status', (_req, res) => {
-    res.json(getQueueStatus());
-  });
-
-  app.post('/api/queue/pause', (_req, res) => {
-    pauseQueue();
-    res.json({ ok: true, paused: true });
-  });
-
-  app.post('/api/queue/resume', (_req, res) => {
-    resumeQueue();
-    res.json({ ok: true, paused: false });
-  });
-
-  // ─── Profiles ───────────────────────────────────────────────────────────
-
-  app.get('/api/profiles', (_req, res) => {
-    const profiles = getProfiles();
-    res.json(profiles);
-  });
-
-  // ─── Logs ───────────────────────────────────────────────────────────────
-
-  /** Get recent log entries (polling fallback). */
-  app.get('/api/logs', (req, res) => {
-    const afterId = parseInt(req.query.after as string) || 0;
-    const limit = parseInt(req.query.limit as string) || 200;
-    const entries = getLogEntries(afterId, limit);
-    res.json(entries);
-  });
-
-  /** SSE stream of log entries in real-time. */
-  app.get('/api/logs/stream', (req, res) => {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    });
-    res.write('\n');
-
-    // Send recent history first
-    const recent = getLogEntries(0, 200);
-    for (const entry of recent) {
-      res.write(`data: ${JSON.stringify(entry)}\n\n`);
-    }
-
-    // Subscribe to new entries
-    const unsubscribe = subscribeToLogs((entry) => {
-      res.write(`data: ${JSON.stringify(entry)}\n\n`);
-    });
-
-    // Keep-alive ping every 30s
-    const keepAlive = setInterval(() => {
-      res.write(': ping\n\n');
-    }, 30000);
-
-    req.on('close', () => {
-      unsubscribe();
-      clearInterval(keepAlive);
-    });
   });
 
   // ─── Serve static frontend ─────────────────────────────────────────────

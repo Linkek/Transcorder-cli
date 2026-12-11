@@ -17,5 +17,8 @@ live-data/
 *.log
 *.db
 tmp-test-clips/
+tests/fixtures/
 web/node_modules/
 web/dist/
+mcp-server/node_modules/
+mcp-server/dist/

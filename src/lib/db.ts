@@ -115,6 +115,19 @@ function initSchema(): void {
     }
   }
 
+  // Benchmarks table for time estimation
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS benchmarks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      preset TEXT NOT NULL,
+      resolution_tier TEXT NOT NULL,
+      gpu_encode INTEGER NOT NULL DEFAULT 1,
+      hdr_tonemap INTEGER NOT NULL DEFAULT 0,
+      fps REAL NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+  `);
+
   // Migration: create output_metadata table if missing
   d.exec(`
     CREATE TABLE IF NOT EXISTS output_metadata (
@@ -407,6 +420,114 @@ export function getStats(): { total: number; pending: number; completed: number;
     FROM jobs
   `).get() as { total: number; pending: number; completed: number; failed: number; skipped: number; savedBytes: number };
   return row;
+}
+
+// ─── Per-Profile Stats ─────────────────────────────────────────────────────
+
+export function getProfileStats(): Array<{
+  profileName: string;
+  completed: number;
+  failed: number;
+  skipped: number;
+  pending: number;
+  savedBytes: number;
+}> {
+  const d = getDb();
+  return d.prepare(`
+    SELECT
+      profile_name as profileName,
+      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
+      SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) as skipped,
+      SUM(CASE WHEN status IN ('pending', 'checking', 'preflight', 'transcoding', 'replacing') THEN 1 ELSE 0 END) as pending,
+      COALESCE(SUM(CASE WHEN status = 'completed' THEN saved_bytes ELSE 0 END), 0) as savedBytes
+    FROM jobs
+    GROUP BY profile_name
+  `).all() as Array<{
+    profileName: string;
+    completed: number;
+    failed: number;
+    skipped: number;
+    pending: number;
+    savedBytes: number;
+  }>;
+}
+
+// ─── Benchmarks ────────────────────────────────────────────────────────────
+
+export function saveBenchmark(preset: string, resolutionTier: string, gpuEncode: boolean, hdrTonemap: boolean, fps: number): void {
+  const d = getDb();
+  // Upsert: replace existing benchmark for same preset/tier/gpu/hdr combo
+  d.prepare(`
+    DELETE FROM benchmarks WHERE preset = ? AND resolution_tier = ? AND gpu_encode = ? AND hdr_tonemap = ?
+  `).run(preset, resolutionTier, gpuEncode ? 1 : 0, hdrTonemap ? 1 : 0);
+  d.prepare(`
+    INSERT INTO benchmarks (preset, resolution_tier, gpu_encode, hdr_tonemap, fps)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(preset, resolutionTier, gpuEncode ? 1 : 0, hdrTonemap ? 1 : 0, fps);
+}
+
+export function getBenchmarks(): Array<{
+  preset: string;
+  resolutionTier: string;
+  gpuEncode: boolean;
+  hdrTonemap: boolean;
+  fps: number;
+  createdAt: string;
+}> {
+  const d = getDb();
+  const rows = d.prepare(`
+    SELECT preset, resolution_tier as resolutionTier, gpu_encode as gpuEncode, hdr_tonemap as hdrTonemap, fps, created_at as createdAt
+    FROM benchmarks
+    ORDER BY created_at DESC
+  `).all() as Array<{ preset: string; resolutionTier: string; gpuEncode: number; hdrTonemap: number; fps: number; createdAt: string }>;
+  return rows.map(r => ({
+    ...r,
+    gpuEncode: r.gpuEncode === 1,
+    hdrTonemap: r.hdrTonemap === 1,
+  }));
+}
+
+export function getBenchmarkFps(preset: string, resolutionTier: string, gpuEncode: boolean): number | null {
+  const d = getDb();
+  const row = d.prepare(`
+    SELECT fps FROM benchmarks
+    WHERE preset = ? AND resolution_tier = ? AND gpu_encode = ?
+    ORDER BY created_at DESC LIMIT 1
+  `).get(preset, resolutionTier, gpuEncode ? 1 : 0) as { fps: number } | undefined;
+  return row?.fps ?? null;
+}
+
+/**
+ * Get compression statistics grouped by resolution tier and profile.
+ * Used to calibrate the quality estimation model with real data.
+ */
+export function getCompressionStats(): Array<{
+  tier: string;
+  profileName: string;
+  avgRatio: number;
+  sampleCount: number;
+}> {
+  const d = getDb();
+  const rows = d.prepare(`
+    SELECT
+      CASE
+        WHEN m.width > 1920 THEN '4K'
+        WHEN m.width > 1280 THEN '1080p'
+        ELSE '720p'
+      END as tier,
+      j.profile_name as profileName,
+      AVG(CAST(o.file_size_bytes AS REAL) / NULLIF(m.file_size_bytes, 0)) as avgRatio,
+      COUNT(*) as sampleCount
+    FROM jobs j
+    JOIN source_metadata m ON m.job_id = j.id
+    JOIN output_metadata o ON o.job_id = j.id
+    WHERE j.status = 'completed'
+      AND m.file_size_bytes > 0
+      AND o.file_size_bytes > 0
+    GROUP BY tier, j.profile_name
+  `).all() as Array<{ tier: string; profileName: string; avgRatio: number; sampleCount: number }>;
+  return rows;
 }
 
 // ─── Debug / Reset ──────────────────────────────────────────────────────────
